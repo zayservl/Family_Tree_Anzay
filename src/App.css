@@ -43,6 +43,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+  z-index: 10;
 }
 
 .header h1 {
@@ -145,78 +146,68 @@ body {
   color: var(--text-primary);
 }
 
-/* Main Content */
+/* Main Content - React Flow Container */
 .main-content {
   flex: 1;
-  padding: 24px;
-  overflow: auto;
+  position: relative;
 }
 
-.tree-container {
-  min-height: 400px;
+.main-content > div {
+  width: 100%;
+  height: 100%;
 }
 
-.empty-tree {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 400px;
-  text-align: center;
+/* React Flow Overrides */
+.react-flow {
+  background: var(--bg-primary) !important;
 }
 
-.empty-tree h2 {
-  font-size: 24px;
-  margin-bottom: 8px;
+.react-flow__node {
+  cursor: default;
 }
 
-.empty-tree p {
-  color: var(--text-secondary);
-  margin-bottom: 24px;
+.react-flow__handle {
+  width: 8px;
+  height: 8px;
+  background: var(--border-color);
+  border: 2px solid var(--bg-card);
 }
 
-.tree-wrapper {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 24px;
+.react-flow__handle:hover {
+  background: var(--accent-blue);
 }
 
-/* Tree Node */
-.tree-branch {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-}
-
-.node-card {
+/* Person Node */
+.person-node {
   background: var(--bg-card);
   border: 2px solid var(--border-color);
   border-radius: 12px;
-  padding: 16px;
-  min-width: 200px;
-  max-width: 280px;
-  cursor: pointer;
+  padding: 12px;
+  min-width: 180px;
+  max-width: 220px;
   transition: all 0.2s ease;
-  display: flex;
-  align-items: center;
-  gap: 12px;
 }
 
-.node-card:hover {
+.person-node:hover {
   border-color: var(--accent-blue);
-  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
 }
 
-.node-card.selected {
+.person-node.selected {
   border-color: var(--accent-purple);
   box-shadow: 0 0 0 3px rgba(163, 113, 247, 0.3);
 }
 
+.node-inner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
 .node-photo {
-  width: 48px;
-  height: 48px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   overflow: hidden;
   background: var(--bg-hover);
@@ -233,7 +224,7 @@ body {
 }
 
 .initials {
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--text-secondary);
 }
@@ -244,7 +235,7 @@ body {
 }
 
 .node-name {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -252,63 +243,67 @@ body {
 }
 
 .node-dates {
-  font-size: 12px;
+  font-size: 11px;
   color: var(--text-secondary);
   margin-top: 2px;
 }
 
 .node-gender {
-  font-size: 18px;
+  font-size: 16px;
   flex-shrink: 0;
 }
 
-/* Spouse Row */
-.spouse-row {
+.node-actions {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 8px;
+  gap: 4px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-color);
 }
 
-.spouse-connector {
-  font-size: 24px;
-  color: var(--accent-orange);
+.action-btn {
+  flex: 1;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 500;
+  transition: all 0.15s ease;
 }
 
-.spouse-card {
-  min-width: 180px;
-  position: relative;
+.action-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  border-color: var(--accent-blue);
 }
 
-.divorced-badge {
-  position: absolute;
-  top: -8px;
-  right: -8px;
+.action-btn.delete:hover {
+  border-color: var(--accent-red);
+  color: var(--accent-red);
+}
+
+/* Empty Hint Panel */
+.empty-hint {
+  text-align: center;
+  padding: 40px;
   background: var(--bg-secondary);
   border: 1px solid var(--border-color);
-  border-radius: 50%;
-  width: 24px;
-  height: 24px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 12px;
+  border-radius: 12px;
+  margin-top: 100px;
 }
 
-/* Tree Connectors */
-.tree-connector {
-  width: 2px;
-  height: 24px;
-  background: var(--border-color);
+.empty-hint h3 {
+  font-size: 20px;
+  margin-bottom: 12px;
 }
 
-.tree-level {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 24px;
-  padding: 12px 24px;
-  border-top: 2px dashed var(--border-color);
+.empty-hint p {
+  color: var(--text-secondary);
+  font-size: 14px;
+  margin-bottom: 8px;
 }
 
 /* Toast */
@@ -464,6 +459,88 @@ body {
   flex: 2 !important;
 }
 
+/* File Upload */
+.file-upload {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.file-upload input[type="file"] {
+  font-size: 13px;
+}
+
+.file-hint {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* Photo Gallery Block */
+.photo-gallery-block {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-color);
+}
+
+.photo-gallery-block h3 {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: 12px;
+}
+
+.photo-gallery {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.photo-gallery-item {
+  position: relative;
+  width: 60px;
+  height: 60px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 2px solid var(--border-color);
+}
+
+.photo-gallery-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  cursor: pointer;
+}
+
+.photo-gallery-item .delete-btn {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  background: rgba(248, 81, 73, 0.9);
+  border: none;
+  border-radius: 50%;
+  width: 18px;
+  height: 18px;
+  font-size: 10px;
+  color: white;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.photo-gallery-item .delete-btn:hover {
+  background: var(--accent-red);
+}
+
+.add-photo {
+  margin-top: 8px;
+}
+
+.add-photo input[type="file"] {
+  font-size: 13px;
+}
+
 /* Relationships Block */
 .relationships-block {
   margin-top: 20px;
@@ -541,28 +618,6 @@ body {
   color: var(--accent-red);
 }
 
-/* Photo Gallery Block */
-.photo-gallery-block {
-  margin-top: 20px;
-  padding-top: 20px;
-  border-top: 1px solid var(--border-color);
-}
-
-.photo-gallery-block h3 {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  margin-bottom: 12px;
-}
-
-.add-photo {
-  margin-top: 8px;
-}
-
-.add-photo input[type="file"] {
-  font-size: 13px;
-}
-
 /* Comments Block */
 .comments-block {
   margin-top: 20px;
@@ -637,65 +692,32 @@ body {
   padding: 8px 16px;
 }
 
-/* File Upload */
-.file-upload {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+/* React Flow Controls */
+.react-flow__controls {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
 }
 
-.file-upload input[type="file"] {
-  font-size: 13px;
+.react-flow__controls-button {
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-color);
+  color: var(--text-primary);
 }
 
-.file-hint {
-  font-size: 12px;
-  color: var(--text-secondary);
+.react-flow__controls-button:hover {
+  background: var(--bg-hover);
 }
 
-/* Photo Gallery */
-.photo-gallery {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
+.react-flow__controls-button svg {
+  fill: currentColor;
 }
 
-.photo-gallery-item {
-  position: relative;
-  width: 60px;
-  height: 60px;
-  border-radius: 6px;
-  overflow: hidden;
-  border: 2px solid var(--border-color);
-}
-
-.photo-gallery-item img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  cursor: pointer;
-}
-
-.photo-gallery-item .delete-btn {
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  background: rgba(248, 81, 73, 0.9);
-  border: none;
-  border-radius: 50%;
-  width: 18px;
-  height: 18px;
-  font-size: 10px;
-  color: white;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.photo-gallery-item .delete-btn:hover {
-  background: var(--accent-red);
+/* MiniMap */
+.react-flow__minimap {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
 }
 
 /* Scrollbar */
@@ -715,4 +737,22 @@ body {
 
 ::-webkit-scrollbar-thumb:hover {
   background: var(--border-color);
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .header {
+    flex-wrap: wrap;
+  }
+  
+  .toolbar {
+    order: 3;
+    width: 100%;
+    justify-content: center;
+  }
+  
+  .modal {
+    max-width: 100%;
+    margin: 10px;
+  }
 }
