@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useCallback } from 'react'
 import './App.css'
 
 // Generate UUID
@@ -22,6 +22,11 @@ const getInitials = (name) => {
 
 // Gender emoji
 const getGenderEmoji = (gender) => gender === 'female' ? '♀' : '♂'
+
+// Generate spouse label
+const getSpouseLabel = (person) => {
+  return person.gender === 'female' ? '⚭' : '⚭'
+}
 
 // Parse markdown file to person object
 const parsePerson = (content) => {
@@ -106,7 +111,52 @@ const serializePerson = (person) => {
   return fm
 }
 
-// In-memory storage (simulated - in real app would use IndexedDB or localStorage)
+// LocalStorage persistence
+const STORAGE_KEY = 'family_tree_anzay'
+
+const loadFromStorage = () => {
+  try {
+    const data = localStorage.getItem(STORAGE_KEY)
+    return data ? JSON.parse(data) : {}
+  } catch (e) {
+    console.warn('Failed to load from localStorage:', e)
+    return {}
+  }
+}
+
+const saveToStorage = (personsDb) => {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(personsDb))
+  } catch (e) {
+    console.warn('Failed to save to localStorage:', e)
+  }
+}
+
+// Export all data as ZIP of .md files
+const exportToMd = (personsDb) => {
+  const files = {}
+  Object.values(personsDb).forEach(person => {
+    const filename = `${person.id}.md`
+    files[filename] = serializePerson(person)
+  })
+  return files
+}
+
+// Import from .md files
+const importFromMd = (files) => {
+  const persons = {}
+  Object.entries(files).forEach(([filename, content]) => {
+    if (filename.endsWith('.md')) {
+      const person = parsePerson(content)
+      if (person && person.id) {
+        persons[person.id] = person
+      }
+    }
+  })
+  return persons
+}
+
+// In-memory storage
 let personsDb = {}
 
 function App() {
@@ -114,21 +164,30 @@ function App() {
   const [selectedId, setSelectedId] = useState(null)
   const [modalOpen, setModalOpen] = useState(null)
   const [loading, setLoading] = useState(false)
+  const [toast, setToast] = useState(null)
   
-  // Load persons from storage
-  const loadPersons = () => {
-    // In demo mode use in-memory storage
+  // Show toast message
+  const showToast = useCallback((message, type = 'info') => {
+    setToast({ message, type })
+    setTimeout(() => setToast(null), 3000)
+  }, [])
+  
+  // Load persons from localStorage
+  const loadPersons = useCallback(() => {
+    const stored = loadFromStorage()
+    personsDb = stored
     setPersons({ ...personsDb })
-  }
+  }, [])
   
   // Save person to storage
-  const savePerson = (person) => {
+  const savePerson = useCallback((person) => {
     personsDb[person.id] = person
+    saveToStorage(personsDb)
     setPersons({ ...personsDb })
-  }
+  }, [])
   
   // Delete person
-  const deletePerson = (id) => {
+  const deletePerson = useCallback((id) => {
     delete personsDb[id]
     // Remove from parent's children/spouse
     Object.values(personsDb).forEach(p => {
@@ -141,11 +200,12 @@ function App() {
       if (p.father?.id === id) p.father = null
       if (p.mother?.id === id) p.mother = null
     })
+    saveToStorage(personsDb)
     setPersons({ ...personsDb })
-  }
+  }, [])
   
   // Create new person
-  const createPerson = (data) => {
+  const createPerson = useCallback((data) => {
     const id = generateId()
     const person = {
       id,
@@ -155,7 +215,7 @@ function App() {
       death_date: null,
       photo_main: null,
       photos: [],
-      description: '',
+      description: data.description || '',
       comments: [],
       relationships: {
         spouse: [],
@@ -173,21 +233,13 @@ function App() {
       if (parent) {
         if (!parent.relationships) parent.relationships = {}
         if (!parent.relationships.children) parent.relationships.children = []
-        
-        if (data.parentGender === 'male') {
-          parent.relationships.children.push(id)
-        } else if (data.parentGender === 'female') {
-          parent.relationships.children.push(id)
-        } else {
-          parent.relationships.children.push(id)
-        }
+        parent.relationships.children.push(id)
         
         // Set father/mother based on parent's gender
+        if (!person.relationships) person.relationships = {}
         if (data.parentGender === 'male') {
-          if (!person.relationships) person.relationships = {}
           person.relationships.father = { id: data.parentId }
         } else {
-          if (!person.relationships) person.relationships = {}
           person.relationships.mother = { id: data.parentId }
         }
         
@@ -197,10 +249,10 @@ function App() {
           const spouse = personsDb[spouseId]
           if (spouse) {
             const spouseGender = spouse.gender
-            if (spouseGender === 'male') {
-              if (!person.relationships.father) person.relationships.father = { id: spouseId }
-            } else {
-              if (!person.relationships.mother) person.relationships.mother = { id: spouseId }
+            if (!person.relationships.father && spouseGender === 'male') {
+              person.relationships.father = { id: spouseId }
+            } else if (!person.relationships.mother && spouseGender === 'female') {
+              person.relationships.mother = { id: spouseId }
             }
           }
         }
@@ -211,7 +263,59 @@ function App() {
     }
     
     return person
-  }
+  }, [savePerson])
+  
+  // Link spouse
+  const linkSpouse = useCallback((person1Id, person2Id) => {
+    const date = new Date().toLocaleDateString('ru-RU')
+    
+    // Add spouse to person1
+    if (!personsDb[person1Id].relationships.spouse) {
+      personsDb[person1Id].relationships.spouse = []
+    }
+    personsDb[person1Id].relationships.spouse.push({
+      id: person2Id,
+      married_date: date
+    })
+    
+    // Add spouse to person2
+    if (!personsDb[person2Id].relationships.spouse) {
+      personsDb[person2Id].relationships.spouse = []
+    }
+    personsDb[person2Id].relationships.spouse.push({
+      id: person1Id,
+      married_date: date
+    })
+    
+    savePerson(personsDb[person1Id])
+    savePerson(personsDb[person2Id])
+  }, [savePerson])
+  
+  // Mark divorce between two persons
+  const markDivorce = useCallback((person1Id, person2Id, divorceDate) => {
+    // Update person1's spouse list
+    const spouse1 = personsDb[person1Id]?.relationships?.spouse
+    if (spouse1) {
+      const idx = spouse1.findIndex(s => s.id === person2Id)
+      if (idx !== -1) {
+        spouse1[idx].divorced = true
+        spouse1[idx].divorce_date = divorceDate || new Date().toLocaleDateString('ru-RU')
+      }
+    }
+    
+    // Update person2's spouse list
+    const spouse2 = personsDb[person2Id]?.relationships?.spouse
+    if (spouse2) {
+      const idx = spouse2.findIndex(s => s.id === person1Id)
+      if (idx !== -1) {
+        spouse2[idx].divorced = true
+        spouse2[idx].divorce_date = divorceDate || new Date().toLocaleDateString('ru-RU')
+      }
+    }
+    
+    savePerson(personsDb[person1Id])
+    savePerson(personsDb[person2Id])
+  }, [savePerson])
   
   // Get family members for display
   const getRelation = (person, type) => {
@@ -228,8 +332,8 @@ function App() {
   const getSpouses = (person) => {
     if (!person?.relationships?.spouse) return []
     return person.relationships.spouse
-      .map(s => personsDb[s.id])
-      .filter(Boolean)
+      .map(s => ({ ...s, person: personsDb[s.id] }))
+      .filter(s => s.person)
   }
   
   const getChildren = (person) => {
@@ -249,6 +353,40 @@ function App() {
     return roots
   }
   
+  // Export all as JSON
+  const handleExportJson = () => {
+    const dataStr = JSON.stringify(personsDb, null, 2)
+    const blob = new Blob([dataStr], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `family_tree_${new Date().toISOString().split('T')[0]}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+    showToast('Дерево экспортировано в JSON', 'success')
+  }
+  
+  // Import from JSON
+  const handleImportJson = (event) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+    
+    const reader = new FileReader()
+    reader.onload = (e) => {
+      try {
+        const imported = JSON.parse(e.target.result)
+        personsDb = { ...personsDb, ...imported }
+        saveToStorage(personsDb)
+        setPersons({ ...personsDb })
+        showToast(`Импортировано ${Object.keys(imported).length} персон`, 'success')
+      } catch (err) {
+        showToast('Ошибка импорта файла', 'error')
+      }
+    }
+    reader.readAsText(file)
+    event.target.value = ''
+  }
+  
   // Render tree recursively
   const renderTreeNode = (person, level = 0) => {
     if (!person) return null
@@ -265,40 +403,43 @@ function App() {
             {person.photo_main ? (
               <img src={person.photo_main} alt={person.full_name} />
             ) : (
-              getInitials(person.full_name)
+              <div className="initials">{getInitials(person.full_name)}</div>
             )}
           </div>
-          <div className="node-name">{person.full_name}</div>
-          <div className="node-dates">
-            {person.birth_date} — {person.death_date || 'н.в.'}
+          <div className="node-info">
+            <div className="node-name">{person.full_name}</div>
+            <div className="node-dates">
+              {person.birth_date || '?'} — {person.death_date || 'н.в.'}
+            </div>
           </div>
           <div className="node-gender">{getGenderEmoji(person.gender)}</div>
         </div>
         
         {/* Spouses */}
         {spouses.length > 0 && (
-          <div className="spouse-connector">
-            <span className="spouse-label">⚭</span>
+          <div className="spouse-row">
+            <span className="spouse-connector">⚭</span>
             {spouses.map(spouse => (
-              <div key={spouse.id} className="spouse-pair">
-                <div 
-                  className={`node-card ${selectedId === spouse.id ? 'selected' : ''}`}
-                  onClick={() => setSelectedId(spouse.id)}
-                  style={{ width: 160 }}
-                >
-                  <div className="node-photo">
-                    {spouse.photo_main ? (
-                      <img src={spouse.photo_main} alt={spouse.full_name} />
-                    ) : (
-                      getInitials(spouse.full_name)
-                    )}
-                  </div>
-                  <div className="node-name">{spouse.full_name}</div>
-                  <div className="node-dates">
-                    {spouse.birth_date} — {spouse.death_date || 'н.в.'}
-                  </div>
-                  <div className="node-gender">{getGenderEmoji(spouse.gender)}</div>
+              <div 
+                key={spouse.id} 
+                className={`node-card spouse-card ${selectedId === spouse.id ? 'selected' : ''}`}
+                onClick={(e) => { e.stopPropagation(); setSelectedId(spouse.id); }}
+              >
+                {spouse.divorced && <span className="divorced-badge">⚭✕</span>}
+                <div className="node-photo">
+                  {spouse.person.photo_main ? (
+                    <img src={spouse.person.photo_main} alt={spouse.person.full_name} />
+                  ) : (
+                    <div className="initials">{getInitials(spouse.person.full_name)}</div>
+                  )}
                 </div>
+                <div className="node-info">
+                  <div className="node-name">{spouse.person.full_name}</div>
+                  <div className="node-dates">
+                    {spouse.person.birth_date || '?'} — {spouse.person.death_date || 'н.в.'}
+                  </div>
+                </div>
+                <div className="node-gender">{getGenderEmoji(spouse.person.gender)}</div>
               </div>
             ))}
           </div>
@@ -319,12 +460,18 @@ function App() {
   
   useEffect(() => {
     loadPersons()
-  }, [])
+  }, [loadPersons])
   
   const selectedPerson = selectedId ? personsDb[selectedId] : null
   
   return (
     <div className="app">
+      {toast && (
+        <div className={`toast toast-${toast.type}`}>
+          {toast.message}
+        </div>
+      )}
+      
       <header className="header">
         <h1>🌳 Family Tree Anzay</h1>
         <div className="toolbar">
@@ -332,7 +479,7 @@ function App() {
             className="btn"
             onClick={() => setModalOpen('create-root')}
           >
-            + Добавить корень
+            + Корень
           </button>
           {selectedPerson && (
             <>
@@ -349,13 +496,26 @@ function App() {
                 + Супруг(а)
               </button>
               <button 
-                className="btn"
+                className="btn btn-edit"
                 onClick={() => setModalOpen('edit')}
               >
-                ✏️ Редактировать
+                ✏️
               </button>
             </>
           )}
+          <div className="toolbar-divider" />
+          <button className="btn" onClick={handleExportJson} title="Экспорт JSON">
+            📤
+          </button>
+          <label className="btn" title="Импорт JSON">
+            📥
+            <input 
+              type="file" 
+              accept=".json" 
+              onChange={handleImportJson} 
+              style={{ display: 'none' }} 
+            />
+          </label>
         </div>
       </header>
       
@@ -389,6 +549,7 @@ function App() {
             const p = createPerson(data)
             setSelectedId(p.id)
             setModalOpen(null)
+            showToast('Корень добавлен', 'success')
           }}
         />
       )}
@@ -404,6 +565,7 @@ function App() {
             const p = createPerson({ ...data, parentId: selectedId, parentGender: selectedPerson.gender })
             setSelectedId(p.id)
             setModalOpen(null)
+            showToast('Ребёнок добавлен', 'success')
           }}
         />
       )}
@@ -416,26 +578,10 @@ function App() {
           onClose={() => setModalOpen(null)}
           onSave={(data) => {
             const spouse = createPerson(data)
-            // Link as spouse
-            if (!personsDb[selectedId].relationships.spouse) {
-              personsDb[selectedId].relationships.spouse = []
-            }
-            personsDb[selectedId].relationships.spouse.push({
-              id: spouse.id,
-              married_date: new Date().toLocaleDateString('ru-RU')
-            })
-            savePerson(personsDb[selectedId])
-            // Also update spouse's relationships
-            if (!personsDb[spouse.id].relationships.spouse) {
-              personsDb[spouse.id].relationships.spouse = []
-            }
-            personsDb[spouse.id].relationships.spouse.push({
-              id: selectedId,
-              married_date: new Date().toLocaleDateString('ru-RU')
-            })
-            savePerson(personsDb[spouse.id])
+            linkSpouse(selectedId, spouse.id)
             setSelectedId(spouse.id)
             setModalOpen(null)
+            showToast('Супруг(а) добавлен(а)', 'success')
           }}
         />
       )}
@@ -449,11 +595,19 @@ function App() {
           onSave={(data) => {
             savePerson({ ...selectedPerson, ...data })
             setModalOpen(null)
+            showToast('Сохранено', 'success')
           }}
           onDelete={() => {
-            deletePerson(selectedId)
-            setSelectedId(null)
-            setModalOpen(null)
+            if (confirm('Удалить этого человека?')) {
+              deletePerson(selectedId)
+              setSelectedId(null)
+              setModalOpen(null)
+              showToast('Удалено', 'info')
+            }
+          }}
+          onMarkDivorce={(spouseId) => {
+            markDivorce(selectedId, spouseId)
+            showToast('Развод зарегистрирован', 'info')
           }}
         />
       )}
@@ -462,15 +616,47 @@ function App() {
 }
 
 // Person Modal Component
-function PersonModal({ mode, person, parentId, parentGender, spouseOf, onClose, onSave, onDelete }) {
+function PersonModal({ mode, person, parentId, parentGender, spouseOf, onClose, onSave, onDelete, onMarkDivorce }) {
   const [form, setForm] = useState(person ? { ...person } : {
     full_name: '',
     gender: 'male',
     birth_date: '',
-    description: ''
+    death_date: '',
+    description: '',
+    photo_main: ''
   })
   
+  const [newComment, setNewComment] = useState('')
+  const [newFact, setNewFact] = useState('')
+  
   const isCreate = mode === 'create'
+  
+  const handleSave = () => {
+    const data = {
+      ...form,
+      death_date: form.death_date || null,
+      photo_main: form.photo_main || null
+    }
+    onSave(data)
+  }
+  
+  const handleAddComment = () => {
+    if (!newComment.trim()) return
+    const comments = form.comments || []
+    comments.push({
+      author: 'Сергей',
+      text: newComment.trim(),
+      date: new Date().toLocaleDateString('ru-RU')
+    })
+    setForm({ ...form, comments })
+    setNewComment('')
+  }
+  
+  const handleRemoveComment = (index) => {
+    const comments = [...(form.comments || [])]
+    comments.splice(index, 1)
+    setForm({ ...form, comments })
+  }
   
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -485,114 +671,231 @@ function PersonModal({ mode, person, parentId, parentGender, spouseOf, onClose, 
                   : 'Новый корень'
               : 'Редактировать'}
           </h2>
-          <button className="btn" onClick={onClose}>✕</button>
+          <button className="btn-close" onClick={onClose}>✕</button>
         </div>
         
-        <div className="form-group">
-          <label>ФИО *</label>
-          <input
-            type="text"
-            value={form.full_name}
-            onChange={e => setForm({ ...form, full_name: e.target.value })}
-            placeholder="Иванов Иван Иванович"
-          />
-        </div>
-        
-        <div className="form-row">
-          <div className="form-group">
-            <label>Пол</label>
-            <select
-              value={form.gender}
-              onChange={e => setForm({ ...form, gender: e.target.value })}
-            >
-              <option value="male">♂ Мужской</option>
-              <option value="female">♀ Женский</option>
-            </select>
-          </div>
-          <div className="form-group">
-            <label>Дата рождения</label>
-            <input
-              type="text"
-              value={form.birth_date}
-              onChange={e => setForm({ ...form, birth_date: e.target.value })}
-              placeholder="01.01.1950"
-            />
-          </div>
-        </div>
-        
-        {!isCreate && (
-          <div className="form-group">
-            <label>Дата смерти</label>
-            <input
-              type="text"
-              value={form.death_date || ''}
-              onChange={e => setForm({ ...form, death_date: e.target.value || null })}
-              placeholder="01.01.2020 (пусто = жив)"
-            />
-          </div>
-        )}
-        
-        <div className="form-group">
-          <label>Описание</label>
-          <textarea
-            rows={4}
-            value={form.description}
-            onChange={e => setForm({ ...form, description: e.target.value })}
-            placeholder="Биография, факты, история..."
-          />
-        </div>
-        
-        {!isCreate && person && (
-          <>
-            <div className="form-group">
-              <label>Фото (URL)</label>
+        <div className="modal-body">
+          {/* Photo Preview */}
+          {form.photo_main && (
+            <div className="photo-preview">
+              <img src={form.photo_main} alt="Preview" />
+            </div>
+          )}
+          
+          <div className="form-row">
+            <div className="form-group flex-2">
+              <label>ФИО *</label>
               <input
                 type="text"
-                value={form.photo_main || ''}
-                onChange={e => setForm({ ...form, photo_main: e.target.value || null })}
-                placeholder="https://example.com/photo.jpg"
+                value={form.full_name}
+                onChange={e => setForm({ ...form, full_name: e.target.value })}
+                placeholder="Иванов Иван Иванович"
               />
             </div>
-            
-            <div className="relationships">
+            <div className="form-group">
+              <label>Пол</label>
+              <select
+                value={form.gender}
+                onChange={e => setForm({ ...form, gender: e.target.value })}
+              >
+                <option value="male">♂ Мужской</option>
+                <option value="female">♀ Женский</option>
+              </select>
+            </div>
+          </div>
+          
+          <div className="form-row">
+            <div className="form-group">
+              <label>Дата рождения</label>
+              <input
+                type="text"
+                value={form.birth_date}
+                onChange={e => setForm({ ...form, birth_date: e.target.value })}
+                placeholder="01.01.1950"
+              />
+            </div>
+            <div className="form-group">
+              <label>Дата смерти</label>
+              <input
+                type="text"
+                value={form.death_date || ''}
+                onChange={e => setForm({ ...form, death_date: e.target.value })}
+                placeholder="01.01.2020 (пусто = жив)"
+              />
+            </div>
+          </div>
+          
+          <div className="form-group">
+            <label>Фото (URL)</label>
+            <input
+              type="text"
+              value={form.photo_main || ''}
+              onChange={e => setForm({ ...form, photo_main: e.target.value })}
+              placeholder="https://example.com/photo.jpg"
+            />
+          </div>
+          
+          <div className="form-group">
+            <label>Загрузить фото</label>
+            <div className="file-upload">
+              <input
+                type="file"
+                accept="image/*"
+                onChange={e => {
+                  const file = e.target.files?.[0]
+                  if (!file) return
+                  const reader = new FileReader()
+                  reader.onload = (ev) => {
+                    setForm({ ...form, photo_main: ev.target.result })
+                  }
+                  reader.readAsDataURL(file)
+                }}
+              />
+              <span className="file-hint">JPG, PNG, WEBP до 5MB</span>
+            </div>
+          </div>
+          
+          {/* Photo Gallery */}
+          {!isCreate && (
+            <div className="photo-gallery-block">
+              <h3>Галерея фото</h3>
+              <div className="photo-gallery">
+                {(form.photos || []).map((photo, i) => (
+                  <div key={i} className="photo-gallery-item">
+                    <img src={photo} alt={`Фото ${i + 1}`} onClick={() => setForm({ ...form, photo_main: photo })} />
+                    <button className="delete-btn" onClick={() => {
+                      const photos = [...(form.photos || [])]
+                      photos.splice(i, 1)
+                      setForm({ ...form, photos })
+                    }}>✕</button>
+                  </div>
+                ))}
+              </div>
+              <div className="add-photo">
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={e => {
+                    const file = e.target.files?.[0]
+                    if (!file) return
+                    const reader = new FileReader()
+                    reader.onload = (ev) => {
+                      const photos = form.photos || []
+                      photos.push(ev.target.result)
+                      setForm({ ...form, photos })
+                    }
+                    reader.readAsDataURL(file)
+                  }}
+                />
+              </div>
+            </div>
+          )}
+          
+          <div className="form-group">
+            <label>Описание</label>
+            <textarea
+              rows={3}
+              value={form.description}
+              onChange={e => setForm({ ...form, description: e.target.value })}
+              placeholder="Биография, факты, история..."
+            />
+          </div>
+          
+          {/* Relationships Block - only in edit mode */}
+          {!isCreate && person && (
+            <div className="relationships-block">
+              <h3>Родственники</h3>
+              
               {person.relationships?.father && (
                 <div className="rel-item">
-                  <span className="rel-type">Отец</span>
-                  <span className="rel-value">{personsDb[person.relationships.father.id]?.full_name || person.relationships.father.id}</span>
+                  <span className="rel-badge father">👨 Отец</span>
+                  <span className="rel-name">{personsDb[person.relationships.father.id]?.full_name || '?'}</span>
                 </div>
               )}
+              
               {person.relationships?.mother && (
                 <div className="rel-item">
-                  <span className="rel-type">Мать</span>
-                  <span className="rel-value">{personsDb[person.relationships.mother.id]?.full_name || person.relationships.mother.id}</span>
+                  <span className="rel-badge mother">👩 Мать</span>
+                  <span className="rel-name">{personsDb[person.relationships.mother.id]?.full_name || '?'}</span>
                 </div>
               )}
-              {person.relationships?.spouse?.map((s, i) => (
-                <div className="rel-item" key={i}>
-                  <span className="rel-type">{s.divorced ? '⚭✕' : '⚭'}</span>
-                  <span className="rel-value">
-                    {personsDb[s.id]?.full_name || s.id}
-                    {s.married_date && ` (с ${s.married_date})`}
-                    {s.divorced && s.divorce_date && ` по ${s.divorce_date}`}
-                  </span>
+              
+              {person.relationships?.spouse?.length > 0 && (
+                <div className="rel-item">
+                  <span className="rel-badge spouse">⚭ Супруги</span>
+                  <div className="rel-list">
+                    {person.relationships.spouse.map((s, i) => (
+                      <div key={i} className="spouse-item">
+                        <span className="rel-name">
+                          {s.divorced && <span className="divorced-tag">⚭✕ </span>}
+                          {personsDb[s.id]?.full_name || '?'}
+                        </span>
+                        {s.married_date && <span className="rel-dates"> с {s.married_date}</span>}
+                        {s.divorced && s.divorce_date && <span className="rel-dates"> по {s.divorce_date}</span>}
+                        {!s.divorced && onMarkDivorce && (
+                          <button 
+                            className="btn-micro" 
+                            onClick={() => onMarkDivorce(s.id)}
+                            title="Отметить развод"
+                          >
+                            ⚭✕
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              ))}
+              )}
+              
               {person.relationships?.children?.length > 0 && (
                 <div className="rel-item">
-                  <span className="rel-type">Дети</span>
-                  <span className="rel-value">
-                    {person.relationships.children.map(id => personsDb[id]?.full_name || id).join(', ')}
-                  </span>
+                  <span className="rel-badge children">👶 Дети</span>
+                  <div className="rel-list">
+                    {person.relationships.children.map(id => (
+                      <span key={id} className="rel-name">
+                        {personsDb[id]?.full_name || '?'}
+                      </span>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
-          </>
-        )}
+          )}
+          
+          {/* Comments - only in edit mode */}
+          {!isCreate && (
+            <div className="comments-block">
+              <h3>Комментарии</h3>
+              <div className="comments-list">
+                {(form.comments || []).map((c, i) => (
+                  <div key={i} className="comment-item">
+                    <div className="comment-header">
+                      <span className="comment-author">{c.author}</span>
+                      <span className="comment-date">{c.date}</span>
+                      <button className="btn-micro btn-delete" onClick={() => handleRemoveComment(i)}>✕</button>
+                    </div>
+                    <div className="comment-text">{c.text}</div>
+                  </div>
+                ))}
+              </div>
+              <div className="add-comment">
+                <input
+                  type="text"
+                  value={newComment}
+                  onChange={e => setNewComment(e.target.value)}
+                  placeholder="Новый комментарий..."
+                  onKeyPress={e => e.key === 'Enter' && handleAddComment()}
+                />
+                <button className="btn" onClick={handleAddComment}>+</button>
+              </div>
+            </div>
+          )}
+        </div>
         
-        <div className="modal-actions">
+        <div className="modal-footer">
           <button 
             className="btn btn-primary"
-            onClick={() => onSave(form)}
+            onClick={handleSave}
             disabled={!form.full_name}
           >
             {isCreate ? 'Создать' : 'Сохранить'}
@@ -605,10 +908,7 @@ function PersonModal({ mode, person, parentId, parentGender, spouseOf, onClose, 
               Удалить
             </button>
           )}
-          <button 
-            className="btn"
-            onClick={onClose}
-          >
+          <button className="btn" onClick={onClose}>
             Отмена
           </button>
         </div>
