@@ -1,0 +1,251 @@
+/* Basic styles for Family Tree Anzay */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: #1a1a2e;
+  color: #eee;
+  min-height: 100vh;
+}
+
+#root {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.header {
+  background: #16213e;
+  padding: 16px 24px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border-bottom: 1px solid #0f3460;
+}
+
+.header h1 { font-size: 20px; }
+
+.toolbar {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.btn {
+  background: #0f3460;
+  color: #fff;
+  border: none;
+  padding: 8px 16px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+  transition: background 0.2s;
+}
+
+.btn:hover { background: #e94560; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.main-content {
+  flex: 1;
+  display: flex;
+  overflow: hidden;
+}
+
+.tree-container {
+  flex: 1;
+  overflow: auto;
+  padding: 40px;
+  display: flex;
+  justify-content: center;
+}
+
+.node-card {
+  background: #16213e;
+  border: 2px solid #0f3460;
+  border-radius: 12px;
+  padding: 12px;
+  width: 180px;
+  cursor: pointer;
+  transition: all 0.2s;
+  text-align: center;
+}
+
+.node-card:hover { border-color: #e94560; transform: scale(1.02); }
+.node-card.selected { border-color: #e94560; background: #1f2f5a; }
+
+.node-photo {
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  background: #0f3460;
+  margin: 0 auto 8px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32px;
+}
+
+.node-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.node-name {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.node-dates {
+  font-size: 12px;
+  color: #888;
+}
+
+.node-gender { font-size: 16px; margin-top: 4px; }
+
+.tree-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 60px;
+}
+
+.tree-level {
+  display: flex;
+  gap: 40px;
+  align-items: flex-start;
+  position: relative;
+}
+
+.tree-connector {
+  width: 2px;
+  height: 40px;
+  background: #0f3460;
+  margin: 0 auto;
+}
+
+.spouse-connector {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.spouse-label {
+  font-size: 11px;
+  color: #666;
+  background: #1a1a2e;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+.modal {
+  background: #16213e;
+  border-radius: 16px;
+  width: 90%;
+  max-width: 600px;
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 24px;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #0f3460;
+}
+
+.modal-header h2 { flex: 1; }
+
+.form-group {
+  margin-bottom: 16px;
+}
+
+.form-group label {
+  display: block;
+  font-size: 12px;
+  color: #888;
+  margin-bottom: 4px;
+  text-transform: uppercase;
+}
+
+.form-group input,
+.form-group textarea,
+.form-group select {
+  width: 100%;
+  background: #0f3460;
+  border: 1px solid #1a3a6e;
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: #fff;
+  font-size: 14px;
+}
+
+.form-group input:focus,
+.form-group textarea:focus,
+.form-group select:focus {
+  outline: none;
+  border-color: #e94560;
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.relationships {
+  display: grid;
+  gap: 12px;
+}
+
+.rel-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #0f3460;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.rel-item .rel-type { color: #888; width: 60px; }
+.rel-item .rel-value { flex: 1; }
+
+.modal-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid #0f3460;
+}
+
+.btn-primary { background: #e94560; }
+.btn-danger { background: #c62828; }
+.btn-success { background: #2e7d32; }
+
+.empty-tree {
+  text-align: center;
+  padding: 80px 40px;
+  color: #666;
+}
+
+.empty-tree h2 { margin-bottom: 16px; font-size: 24px; }
+.empty-tree p { margin-bottom: 24px; }
