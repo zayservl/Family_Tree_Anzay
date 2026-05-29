@@ -15,14 +15,8 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import './App.css'
-
-// Generate UUID
-const generateId = () => {
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
-    const r = Math.random() * 16 | 0
-    return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16)
-  })
-}
+import { FamilyTreeProvider, useFamilyTree, generateId, loadNodesFromStorage, saveNodesToStorage, loadEdgesFromStorage, saveEdgesToStorage, serializePersonToMd } from './context/FamilyTreeContext'
+import { getLayoutedElements } from './utils/layoutUtils'
 
 // Generate initials from name
 const getInitials = (name) => {
@@ -31,102 +25,6 @@ const getInitials = (name) => {
 
 // Gender emoji
 const getGenderEmoji = (gender) => gender === 'female' ? '♀' : '♂'
-
-// LocalStorage persistence
-const STORAGE_KEY = 'family_tree_anzay_v2'
-const NODES_KEY = 'family_tree_anzay_nodes'
-const EDGES_KEY = 'family_tree_anzay_edges'
-
-const loadFromStorage = () => {
-  try {
-    const data = localStorage.getItem(STORAGE_KEY)
-    return data ? JSON.parse(data) : {}
-  } catch (e) {
-    console.warn('Failed to load from localStorage:', e)
-    return {}
-  }
-}
-
-const saveToStorage = (personsDb) => {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(personsDb))
-  } catch (e) {
-    console.warn('Failed to save to localStorage:', e)
-  }
-}
-
-const loadNodesFromStorage = () => {
-  try {
-    const data = localStorage.getItem(NODES_KEY)
-    return data ? JSON.parse(data) : null
-  } catch (e) {
-    return null
-  }
-}
-
-const saveNodesToStorage = (nodes) => {
-  try {
-    localStorage.setItem(NODES_KEY, JSON.stringify(nodes))
-  } catch (e) {}
-}
-
-const loadEdgesFromStorage = () => {
-  try {
-    const data = localStorage.getItem(EDGES_KEY)
-    return data ? JSON.parse(data) : null
-  } catch (e) {
-    return null
-  }
-}
-
-const saveEdgesToStorage = (edges) => {
-  try {
-    localStorage.setItem(EDGES_KEY, JSON.stringify(edges))
-  } catch (e) {}
-}
-
-// Serialize person to .md content
-const serializePersonToMd = (person) => {
-  let fm = '---\n'
-  fm += `id: "${person.id}"\n`
-  fm += `full_name: "${person.full_name}"\n`
-  fm += `gender: "${person.gender}"\n`
-  fm += `birth_date: "${person.birth_date || ''}"\n`
-  fm += `death_date: ${person.death_date ? `"${person.death_date}"` : 'null'}\n`
-  fm += `photo_main: ${person.photo_main ? `"${person.photo_main}"` : 'null'}\n`
-  fm += `photos: ${JSON.stringify(person.photos || [])}\n`
-  fm += `description: |-\n  ${(person.description || '').replace(/\n/g, '\n  ')}\n`
-  fm += `comments: ${JSON.stringify(person.comments || [])}\n`
-  fm += `relationships:\n`
-  if (person.relationships) {
-    if (person.relationships.spouse?.length > 0) {
-      fm += `  spouse:\n`
-      person.relationships.spouse.forEach(s => {
-        fm += `    - id: "${s.id}"\n`
-        if (s.married_date) fm += `      married_date: "${s.married_date}"\n`
-        if (s.divorced) fm += `      divorced: true\n`
-        if (s.divorce_date) fm += `      divorce_date: "${s.divorce_date}"\n`
-      })
-    }
-    if (person.relationships.father) {
-      fm += `  father: "${person.relationships.father.id}"\n`
-    }
-    if (person.relationships.mother) {
-      fm += `  mother: "${person.relationships.mother.id}"\n`
-    }
-    if (person.relationships.children?.length > 0) {
-      fm += `  children:\n`
-      person.relationships.children.forEach(cid => {
-        fm += `    - "${cid}"\n`
-      })
-    }
-  }
-  fm += '---\n'
-  return fm
-}
-
-// In-memory storage
-let personsDb = {}
 
 // Context Menu Component
 function ContextMenu({ x, y, person, onAddChild, onAddSpouse, onEdit, onDelete, onClose }) {
@@ -157,8 +55,36 @@ function ContextMenu({ x, y, person, onAddChild, onAddSpouse, onEdit, onDelete, 
 
 // Person Node Component
 function PersonNode({ data, selected }) {
-  const { person, onEdit, onAddChild, onAddSpouse, onDelete, onContextMenu, searchQuery } = data
+  const { person, onEdit, onAddChild, onAddSpouse, onDelete, onContextMenu, searchQuery, onInlineNameSave } = data
   const isHighlighted = searchQuery && person.full_name.toLowerCase().includes(searchQuery.toLowerCase())
+  
+  // Inline editing state
+  const [isEditing, setIsEditing] = useState(false)
+  const [editValue, setEditValue] = useState(person.full_name)
+  const inputRef = useRef(null)
+
+  const handleDoubleClick = (e) => {
+    e.stopPropagation()
+    setIsEditing(true)
+    setEditValue(person.full_name)
+    setTimeout(() => inputRef.current?.focus(), 0)
+  }
+
+  const handleSave = () => {
+    if (editValue.trim() && editValue !== person.full_name) {
+      onInlineNameSave(person.id, editValue.trim())
+    }
+    setIsEditing(false)
+  }
+
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter') {
+      handleSave()
+    } else if (e.key === 'Escape') {
+      setIsEditing(false)
+      setEditValue(person.full_name)
+    }
+  }
 
   return (
     <div
@@ -167,7 +93,7 @@ function PersonNode({ data, selected }) {
     >
       <Handle type="target" position={Position.Top} className="handle" />
 
-      <div className="node-inner" onClick={() => onEdit(person)}>
+      <div className="node-inner" onClick={() => !isEditing && onEdit(person)}>
         <div className="node-photo">
           {person.photo_main ? (
             <img src={person.photo_main} alt={person.full_name} />
@@ -176,7 +102,22 @@ function PersonNode({ data, selected }) {
           )}
         </div>
         <div className="node-info">
-          <div className="node-name">{person.full_name}</div>
+          {isEditing ? (
+            <input
+              ref={inputRef}
+              type="text"
+              className="node-name-input"
+              value={editValue}
+              onChange={(e) => setEditValue(e.target.value)}
+              onBlur={handleSave}
+              onKeyDown={handleKeyDown}
+              onClick={(e) => e.stopPropagation()}
+            />
+          ) : (
+            <div className="node-name" onDoubleClick={handleDoubleClick} title="Двойной клик для редактирования">
+              {person.full_name}
+            </div>
+          )}
           <div className="node-dates">
             {person.birth_date || '?'} — {person.death_date || 'н.в.'}
           </div>
@@ -199,11 +140,23 @@ const nodeTypes = {
   person: PersonNode,
 }
 
-function App() {
-  const [persons, setPersons] = useState({})
+// Show toast hook
+function useToast() {
+  const [toast, setToast] = useState(null)
+  
+  const showToast = useCallback((message, type = 'info') => {
+    setToast({ message, type })
+    setTimeout(() => setToast(null), 3000)
+  }, [])
+
+  return { toast, showToast }
+}
+
+function AppContent() {
+  const { personsDb, loadPersons, savePerson, deletePerson, linkSpouse, markDivorce } = useFamilyTree()
   const [selectedId, setSelectedId] = useState(null)
   const [modalOpen, setModalOpen] = useState(null)
-  const [toast, setToast] = useState(null)
+  const { toast, showToast } = useToast()
   const reactFlowWrapper = useRef(null)
   const [reactFlowInstance, setReactFlowInstance] = useState(null)
 
@@ -213,13 +166,8 @@ function App() {
   // Search state
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState([])
-
-  // Load persons from localStorage
-  const loadPersons = useCallback(() => {
-    const stored = loadFromStorage()
-    personsDb = stored
-    setPersons({ ...personsDb })
-  }, [])
+  const [nodes, setNodes, onNodesChange] = useNodesState([])
+  const [edges, setEdges, onEdgesChange] = useEdgesState([])
 
   // Convert persons to nodes
   const personsToNodes = useCallback((personsMap) => {
@@ -331,62 +279,53 @@ function App() {
     return edges
   }, [])
 
-  const [nodes, setNodes, onNodesChange] = useNodesState([])
-  const [edges, setEdges, onEdgesChange] = useEdgesState([])
-
-  // Search functionality
-  const handleSearch = useCallback((query) => {
-    setSearchQuery(query)
-    if (!query.trim()) {
-      setSearchResults([])
-      return
-    }
-    const q = query.toLowerCase()
-    const results = Object.values(personsDb).filter(p =>
-      p.full_name.toLowerCase().includes(q)
-    )
-    setSearchResults(results)
-
-    if (results.length > 0 && reactFlowInstance) {
-      const firstNode = nodes.find(n => n.id === results[0].id)
-      if (firstNode) {
-        reactFlowInstance.setCenter(firstNode.position.x + 100, firstNode.position.y + 50, { zoom: 1, duration: 500 })
-      }
-    }
-  }, [personsDb, nodes, reactFlowInstance])
-
-  // Save person to storage
-  const savePerson = useCallback((person) => {
-    personsDb[person.id] = person
-    saveToStorage(personsDb)
-    setPersons({ ...personsDb })
+  // Handlers
+  const handleAddChild = useCallback((parentId) => {
+    setSelectedId(parentId)
+    setModalOpen('add-child')
   }, [])
 
-  // Delete person
-  const deletePerson = useCallback((id) => {
-    delete personsDb[id]
-    Object.values(personsDb).forEach(p => {
-      if (p.relationships?.spouse) {
-        p.relationships.spouse = p.relationships.spouse.filter(s => s.id !== id)
-      }
-      if (p.relationships?.children) {
-        p.relationships.children = p.relationships.children.filter(c => c !== id)
-      }
-      if (p.relationships?.father?.id === id) p.relationships.father = null
-      if (p.relationships?.mother?.id === id) p.relationships.mother = null
+  const handleAddSpouse = useCallback((personId) => {
+    setSelectedId(personId)
+    setModalOpen('add-spouse')
+  }, [])
+
+  const handleEdit = useCallback((person) => {
+    setSelectedId(person.id)
+    setModalOpen('edit')
+  }, [])
+
+  const handleDelete = useCallback((id) => {
+    if (confirm('Удалить этого человека?')) {
+      deletePerson(id)
+      setSelectedId(null)
+      setNodes(nds => nds.filter(n => n.id !== id))
+      setEdges(eds => eds.filter(e => e.source !== id && e.target !== id))
+      showToast('Удалено', 'info')
+    }
+  }, [deletePerson, setNodes, setEdges, showToast])
+
+  const handleContextMenu = useCallback((event, person) => {
+    event.preventDefault()
+    setContextMenu({
+      x: event.clientX,
+      y: event.clientY,
+      person
     })
-    saveToStorage(personsDb)
-    setPersons({ ...personsDb })
-
-    setNodes(nds => nds.filter(n => n.id !== id))
-    setEdges(eds => eds.filter(e => e.source !== id && e.target !== id))
-  }, [setNodes, setEdges])
-
-  // Show toast message
-  const showToast = useCallback((message, type = 'info') => {
-    setToast({ message, type })
-    setTimeout(() => setToast(null), 3000)
   }, [])
+
+  // Inline name edit handler
+  const handleInlineNameSave = useCallback((id, newName) => {
+    try {
+      const stored = localStorage.getItem('family_tree_anzay_v2')
+      const db = stored ? JSON.parse(stored) : {}
+      const person = db[id]
+      if (person) {
+        savePerson({ ...person, full_name: newName })
+        showToast('Имя сохранено', 'success')
+      }
+    } catch (e) {}
+  }, [savePerson, showToast])
 
   // Create new person
   const createPerson = useCallback((data) => {
@@ -409,7 +348,6 @@ function App() {
       },
       ...data
     }
-    savePerson(person)
 
     if (data.parentId) {
       const parent = personsDb[data.parentId]
@@ -437,61 +375,29 @@ function App() {
         }
 
         savePerson(parent)
-        savePerson(person)
       }
     }
 
+    savePerson(person)
     return person
-  }, [savePerson])
-
-  // Link spouse
-  const linkSpouse = useCallback((person1Id, person2Id) => {
-    const date = new Date().toLocaleDateString('ru-RU')
-
-    if (!personsDb[person1Id].relationships.spouse) {
-      personsDb[person1Id].relationships.spouse = []
-    }
-    personsDb[person1Id].relationships.spouse.push({ id: person2Id, married_date: date })
-
-    if (!personsDb[person2Id].relationships.spouse) {
-      personsDb[person2Id].relationships.spouse = []
-    }
-    personsDb[person2Id].relationships.spouse.push({ id: person1Id, married_date: date })
-
-    savePerson(personsDb[person1Id])
-    savePerson(personsDb[person2Id])
-  }, [savePerson])
-
-  // Mark divorce
-  const markDivorce = useCallback((person1Id, person2Id) => {
-    const updateSpouse = (person) => {
-      const idx = person.relationships.spouse?.findIndex(s => s.id === person2Id)
-      if (idx !== undefined && idx !== -1) {
-        person.relationships.spouse[idx].divorced = true
-        person.relationships.spouse[idx].divorce_date = new Date().toLocaleDateString('ru-RU')
-      }
-    }
-    if (personsDb[person1Id]) updateSpouse(personsDb[person1Id])
-    if (personsDb[person2Id]) updateSpouse(personsDb[person2Id])
-
-    if (personsDb[person1Id]) savePerson(personsDb[person1Id])
-    if (personsDb[person2Id]) savePerson(personsDb[person2Id])
-  }, [savePerson])
+  }, [personsDb, savePerson])
 
   // Add node to React Flow
-  const addNode = useCallback((person, position) => {
+  const addNode = useCallback((person, position, nodeData = {}) => {
     const newNode = {
       id: person.id,
       type: 'person',
       position: position || { x: Math.random() * 400 + 100, y: Math.random() * 300 + 100 },
       data: {
         person,
-        onEdit: (p) => { setSelectedId(p.id); setModalOpen('edit') },
+        onEdit: handleEdit,
         onAddChild: handleAddChild,
         onAddSpouse: handleAddSpouse,
         onDelete: handleDelete,
         onContextMenu: handleContextMenu,
-        searchQuery
+        onInlineNameSave: handleInlineNameSave,
+        searchQuery,
+        ...nodeData
       }
     }
     setNodes(nds => {
@@ -501,7 +407,7 @@ function App() {
       }
       return [...nds, newNode]
     })
-  }, [setNodes, handleAddChild, handleAddSpouse, handleDelete, handleContextMenu, searchQuery])
+  }, [setNodes, handleEdit, handleAddChild, handleAddSpouse, handleDelete, handleContextMenu, searchQuery])
 
   // Add edge
   const addEdgeConnection = useCallback((connection) => {
@@ -512,34 +418,26 @@ function App() {
     }, eds))
   }, [setEdges])
 
-  // Handlers for node actions
-  const handleAddChild = useCallback((parentId) => {
-    setSelectedId(parentId)
-    setModalOpen('add-child')
-  }, [])
-
-  const handleAddSpouse = useCallback((personId) => {
-    setSelectedId(personId)
-    setModalOpen('add-spouse')
-  }, [])
-
-  const handleDelete = useCallback((id) => {
-    if (confirm('Удалить этого человека?')) {
-      deletePerson(id)
-      setSelectedId(null)
-      showToast('Удалено', 'info')
+  // Search functionality
+  const handleSearch = useCallback((query) => {
+    setSearchQuery(query)
+    if (!query.trim()) {
+      setSearchResults([])
+      return
     }
-  }, [deletePerson, showToast])
+    const q = query.toLowerCase()
+    const results = Object.values(personsDb).filter(p =>
+      p.full_name.toLowerCase().includes(q)
+    )
+    setSearchResults(results)
 
-  // Context menu handler
-  const handleContextMenu = useCallback((event, person) => {
-    event.preventDefault()
-    setContextMenu({
-      x: event.clientX,
-      y: event.clientY,
-      person
-    })
-  }, [])
+    if (results.length > 0 && reactFlowInstance) {
+      const firstNode = nodes.find(n => n.id === results[0].id)
+      if (firstNode) {
+        reactFlowInstance.setCenter(firstNode.position.x + 100, firstNode.position.y + 50, { zoom: 1, duration: 500 })
+      }
+    }
+  }, [personsDb, nodes, reactFlowInstance])
 
   // Handle node drag end - save positions
   const onNodeDragStop = useCallback((event, node) => {
@@ -561,15 +459,17 @@ function App() {
     }
   }, [])
 
-  // Handle nodes change
+  // Load persons on mount
   useEffect(() => {
     loadPersons()
   }, [loadPersons])
 
   // Update nodes when persons change
   useEffect(() => {
-    const newNodes = personsToNodes(persons)
-    const newEdges = personsToEdges(persons)
+    if (Object.keys(personsDb).length === 0) return
+
+    const newNodes = personsToNodes(personsDb)
+    const newEdges = personsToEdges(personsDb)
 
     setNodes(nds => {
       const positionMap = {}
@@ -580,18 +480,38 @@ function App() {
         position: positionMap[n.id] || n.position,
         data: {
           ...n.data,
-          onEdit: (p) => { setSelectedId(p.id); setModalOpen('edit') },
+          onEdit: handleEdit,
           onAddChild: handleAddChild,
           onAddSpouse: handleAddSpouse,
           onDelete: handleDelete,
           onContextMenu: handleContextMenu,
+          onInlineNameSave: handleInlineNameSave,
           searchQuery
         }
       }))
     })
 
     setEdges(newEdges)
-  }, [persons, personsToNodes, personsToEdges, setNodes, setEdges, handleAddChild, handleAddSpouse, handleDelete, handleContextMenu, searchQuery])
+  }, [personsDb, personsToNodes, personsToEdges, setNodes, setEdges, handleEdit, handleAddChild, handleAddSpouse, handleDelete, handleContextMenu, searchQuery])
+
+  // Handle edge connection from source handle to create child
+  const onConnect = useCallback((connection) => {
+    if (!connection.source) return
+    
+    const sourceNode = nodes.find(n => n.id === connection.source)
+    if (!sourceNode) return
+
+    setSelectedId(connection.source)
+    
+    // Calculate position based on pointer or offset from source
+    const position = {
+      x: sourceNode.position.x + 200,
+      y: sourceNode.position.y + 150
+    }
+    
+    setModalOpen('add-child')
+    window._pendingNodePosition = position
+  }, [nodes])
 
   // Save positions periodically
   useEffect(() => {
@@ -623,7 +543,6 @@ function App() {
   const handleExportMd = () => {
     const { default: JSZip } = window.JSZip
     if (!JSZip) {
-      // Load JSZip dynamically
       const script = document.createElement('script')
       script.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'
       script.onload = () => performExport()
@@ -663,13 +582,10 @@ function App() {
       try {
         const imported = JSON.parse(e.target.result)
         if (imported.persons) {
-          personsDb = { ...personsDb, ...imported.persons }
-          saveToStorage(personsDb)
-          setPersons({ ...personsDb })
+          Object.values(imported.persons).forEach(p => savePerson(p))
         }
         if (imported.nodes) {
-          saveNodesToStorage(imported.nodes)
-          setNodes(imported.nodes.map(n => ({
+          saveNodesToStorage(imported.nodes.map(n => ({
             ...n,
             data: { ...n.data, person: personsDb[n.data?.person?.id] || n.data?.person }
           })))
@@ -757,7 +673,7 @@ function App() {
                     if (m) data.relationships.father = { id: m[1] }
                   }
                   else if (l.startsWith('  mother:')) {
-                    const m = l.match(/mother:\s*"?([^"]+)"?/)
+                    const m = l.match(/mother:\s*"?"?([^"]+)"?/)
                     if (m) data.relationships.mother = { id: m[1] }
                   }
                   else if (l.startsWith('  children:')) { currentSection = 'children' }
@@ -775,7 +691,7 @@ function App() {
               }
 
               if (data.id && data.full_name) {
-                personsDb[data.id] = {
+                const person = {
                   id: data.id,
                   full_name: data.full_name,
                   gender: data.gender || 'male',
@@ -787,6 +703,7 @@ function App() {
                   comments: data.comments || [],
                   relationships: data.relationships || { spouse: [], father: null, mother: null, children: [] }
                 }
+                savePerson(person)
                 count++
               }
             } catch (err) {
@@ -796,8 +713,6 @@ function App() {
         })
 
         Promise.all(promises).then(() => {
-          saveToStorage(personsDb)
-          setPersons({ ...personsDb })
           showToast(`Импортировано ${count} .md файлов`, 'success')
         })
       }).catch(err => {
@@ -824,7 +739,7 @@ function App() {
           y={contextMenu.y}
           person={contextMenu.person}
           onAddChild={(id) => { setSelectedId(id); setModalOpen('add-child') }}
-          onAddPlouse={(id) => { setSelectedId(id); setModalOpen('add-spouse') }}
+          onAddSpouse={(id) => { setSelectedId(id); setModalOpen('add-spouse') }}
           onEdit={(id) => { setSelectedId(id); setModalOpen('edit') }}
           onDelete={(id) => { handleDelete(id); setContextMenu(null) }}
           onClose={() => setContextMenu(null)}
@@ -885,6 +800,11 @@ function App() {
           )}
 
           <div className="toolbar-divider" />
+          <button className="btn" onClick={() => {
+            const { nodes: layoutedNodes } = getLayoutedElements(nodes, edges)
+            setNodes(layoutedNodes)
+            setTimeout(() => reactFlowInstance?.fitView(), 100)
+          }} title="Автоматическая раскладка">📐 Auto Layout</button>
           <button className="btn" onClick={handleExportJson} title="Экспорт JSON">📤 JSON</button>
           <button className="btn" onClick={handleExportMd} title="Экспорт .md ZIP">📤 .md</button>
           <label className="btn" title="Импорт ZIP (.md файлы)">
@@ -906,6 +826,7 @@ function App() {
           onEdgesChange={onEdgesChange}
           onInit={setReactFlowInstance}
           nodeTypes={nodeTypes}
+          onConnect={onConnect}
           onNodeDragStop={onNodeDragStop}
           onDoubleClick={onDoubleClick}
           fitView
@@ -1067,6 +988,7 @@ function App() {
 
 // Person Modal Component
 function PersonModal({ mode, person, parentId, parentGender, spouseOf, position, onClose, onSave, onDelete, onMarkDivorce }) {
+  const { personsDb, savePerson } = useFamilyTree()
   const [form, setForm] = useState(person ? { ...person } : {
     full_name: '',
     gender: 'male',
@@ -1343,5 +1265,12 @@ function PersonModal({ mode, person, parentId, parentGender, spouseOf, position,
   )
 }
 
-window.personsDb = personsDb
-export { App as default }
+function App() {
+  return (
+    <FamilyTreeProvider>
+      <AppContent />
+    </FamilyTreeProvider>
+  )
+}
+
+export default App

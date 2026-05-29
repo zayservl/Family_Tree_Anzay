@@ -22,6 +22,7 @@
   "dependencies": {
     "@xyflow/react": "^12.10.2",
     "d3": "^7.9.0",
+    "dagre": "^0.8.5",
     "gray-matter": "^4.0.3",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
